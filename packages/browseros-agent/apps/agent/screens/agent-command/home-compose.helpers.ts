@@ -1,4 +1,5 @@
 import type { Provider } from '@/components/chat/chatComponentTypes'
+import type { ChatMode } from '@/modules/chat/chat-types'
 
 export type HomeSendRoute =
   | { kind: 'llm'; providerId: string; path: string }
@@ -24,11 +25,19 @@ export function resolveHomeLlmRoutingMode({
  * run in their harness conversation (`/home/agents/:id`). Returns null for an
  * empty prompt. Side effects (setDefaultProvider, setPendingInitialMessage)
  * are the caller's job — this stays a pure routing decision so it's testable.
+ *
+ * The `mode` option defaults to `'agent'` for the Ollama provider and `'chat'`
+ * for every other LLM provider. The home composer surfaces a chat/agent
+ * toggle so the user can override the default for any provider.
  */
 export function routeHomeSend(
   provider: Provider,
   text: string,
-  options: { agentSessionId?: string; selectedTabs?: chrome.tabs.Tab[] } = {},
+  options: {
+    agentSessionId?: string
+    selectedTabs?: chrome.tabs.Tab[]
+    mode?: ChatMode
+  } = {},
 ): HomeSendRoute | null {
   const query = text.trim()
   if (!query) return null
@@ -47,9 +56,10 @@ export function routeHomeSend(
     ?.map((tab) => tab.id)
     .filter((id): id is number => id !== undefined)
   const tabsParam = tabIds?.length ? `&tabs=${tabIds.join(',')}` : ''
+  const mode = options.mode ?? (provider.type === 'ollama' ? 'agent' : 'chat')
   return {
     kind: 'llm',
     providerId: provider.id,
-    path: `/home/chat?q=${encoded}&mode=chat${tabsParam}`,
+    path: `/home/chat?q=${encoded}&mode=${mode}${tabsParam}`,
   }
 }

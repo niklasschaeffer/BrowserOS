@@ -18,6 +18,12 @@ const acp: Provider = {
   kind: 'acp',
   agentId: 'agent-1',
 }
+const ollama: Provider = {
+  id: 'ollama-local',
+  name: 'Ollama',
+  type: 'ollama',
+  kind: 'llm',
+}
 
 describe('routeHomeSend', () => {
   it('routes an LLM provider to the in-tab provider chat', () => {
@@ -56,6 +62,34 @@ describe('routeHomeSend', () => {
         ],
       })?.path,
     ).toBe('/home/chat?q=summarize%20these&mode=chat&tabs=11,12')
+  })
+
+  it('defaults the Ollama provider to agent mode', () => {
+    expect(routeHomeSend(ollama, 'browse for me')).toEqual({
+      kind: 'llm',
+      providerId: 'ollama-local',
+      path: '/home/chat?q=browse%20for%20me&mode=agent',
+    })
+  })
+
+  it('passes agent mode through for Ollama with selected tabs', () => {
+    expect(
+      routeHomeSend(ollama, 'summarize these', {
+        selectedTabs: [{ id: 7 } as chrome.tabs.Tab],
+      })?.path,
+    ).toBe('/home/chat?q=summarize%20these&mode=agent&tabs=7')
+  })
+
+  it('honours an explicit mode override for a non-ollama provider', () => {
+    expect(routeHomeSend(llm, 'browse for me', { mode: 'agent' })?.path).toBe(
+      '/home/chat?q=browse%20for%20me&mode=agent',
+    )
+  })
+
+  it('honours an explicit chat override for the Ollama provider', () => {
+    expect(
+      routeHomeSend(ollama, 'just read this', { mode: 'chat' })?.path,
+    ).toBe('/home/chat?q=just%20read%20this&mode=chat')
   })
 
   it('returns null for an empty prompt', () => {

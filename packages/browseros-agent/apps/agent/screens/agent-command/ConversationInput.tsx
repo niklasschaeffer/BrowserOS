@@ -6,7 +6,9 @@ import {
   Folder,
   Layers,
   Loader2,
+  MessageSquare,
   Mic,
+  MousePointer2,
   Paperclip,
   Square,
   X,
@@ -33,6 +35,7 @@ import { BrowserOSIcon, ProviderIcon } from '@/lib/llm-providers/providerIcons'
 import type { ProviderType } from '@/lib/llm-providers/types'
 import { useMcpServers } from '@/lib/mcp/mcpServerStorage'
 import { cn } from '@/lib/utils'
+import type { ChatMode } from '@/modules/chat/chat-types'
 import { useGetUserMCPIntegrations } from '@/modules/mcp/user-integrations.hooks'
 import { useVoiceInput } from '@/modules/voice/voice.hooks'
 import { useWorkspace } from '@/modules/workspace/workspace.hooks'
@@ -58,6 +61,13 @@ export interface ConversationInputProps {
   placeholder?: string
   attachmentsEnabled?: boolean
   variant?: 'home' | 'conversation'
+  /**
+   * Chat/agent mode toggle shown in the home composer footer. Only rendered
+   * for the `home` variant when `selectedProvider.kind === 'llm'`. ACP
+   * agents always run in agent mode and don't need the toggle.
+   */
+  mode?: ChatMode
+  onModeChange?: (mode: ChatMode) => void
   /**
    * When set, a Stop button surfaces to the left of the voice mic
    * while `streaming === true`. Click cancels the active turn
@@ -184,6 +194,9 @@ function CalmContextControls({
   selectedTabs,
   onToggleTab,
   showAgentSelector,
+  showModeToggle,
+  mode,
+  onModeChange,
   onAttachClick,
   attachDisabled,
   attachmentsEnabled,
@@ -194,6 +207,9 @@ function CalmContextControls({
   selectedTabs: chrome.tabs.Tab[]
   onToggleTab: (tab: chrome.tabs.Tab) => void
   showAgentSelector: boolean
+  showModeToggle: boolean
+  mode?: ChatMode
+  onModeChange?: (mode: ChatMode) => void
   onAttachClick: () => void
   attachDisabled: boolean
   attachmentsEnabled: boolean
@@ -240,6 +256,30 @@ function CalmContextControls({
             className="mx-1 inline-block h-3.5 w-px shrink-0 bg-border"
           />
         </>
+      ) : null}
+      {showModeToggle && mode && onModeChange ? (
+        <button
+          type="button"
+          onClick={() => onModeChange(mode === 'agent' ? 'chat' : 'agent')}
+          className={cn(
+            'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] transition-colors',
+            mode === 'agent'
+              ? 'bg-[var(--accent-orange)]/10 text-[var(--accent-orange)] hover:bg-[var(--accent-orange)]/20'
+              : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+          )}
+          title={
+            mode === 'agent'
+              ? 'Agent mode: AI can browse, click, and navigate'
+              : 'Chat mode: AI can only read, cannot click or navigate'
+          }
+        >
+          {mode === 'agent' ? (
+            <MousePointer2 className="size-3" />
+          ) : (
+            <MessageSquare className="size-3" />
+          )}
+          <span>{mode === 'agent' ? 'Agent' : 'Chat'}</span>
+        </button>
       ) : null}
       <WorkspaceSelector>
         <button
@@ -358,6 +398,8 @@ export const ConversationInput: FC<ConversationInputProps> = ({
   placeholder,
   attachmentsEnabled = true,
   variant = 'conversation',
+  mode,
+  onModeChange,
   onStop,
 }) => {
   const [input, setInput] = useState('')
@@ -616,6 +658,11 @@ export const ConversationInput: FC<ConversationInputProps> = ({
           selectedTabs={selectedTabs}
           onToggleTab={toggleTab}
           showAgentSelector={variant === 'home'}
+          showModeToggle={
+            variant === 'home' && selectedProvider?.kind === 'llm'
+          }
+          mode={mode}
+          onModeChange={onModeChange}
           onAttachClick={openFilePicker}
           attachDisabled={attachments.length >= 10 || isStaging || !!disabled}
           attachmentsEnabled={attachmentsEnabled}

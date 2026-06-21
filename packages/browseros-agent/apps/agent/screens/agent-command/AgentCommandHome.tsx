@@ -1,4 +1,4 @@
-import { type FC, useEffect, useMemo, useState } from 'react'
+import { type FC, useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { Provider } from '@/components/chat/chatComponentTypes'
 import { Feature } from '@/lib/browseros/capabilities'
@@ -10,6 +10,7 @@ import {
 } from '@/modules/agents/agents.hooks'
 import { useCapabilities } from '@/modules/browseros/capabilities.hooks'
 import { toProviderOption } from '@/modules/chat/chat-session-request'
+import type { ChatMode } from '@/modules/chat/chat-types'
 import {
   buildSidepanelChatTargets,
   persistSidepanelChatTargetSelection,
@@ -50,6 +51,14 @@ export const AgentCommandHome: FC = () => {
   const [selectedProvider, setSelectedProvider] = useState<Provider | null>(
     null,
   )
+  // Ollama defaults to agent mode; every other LLM provider defaults to chat.
+  // ACP agents always run in agent mode, so the toggle is hidden for them.
+  const defaultModeFor = useCallback(
+    (provider: Provider | null): ChatMode =>
+      provider?.kind === 'llm' && provider.type === 'ollama' ? 'agent' : 'chat',
+    [],
+  )
+  const [mode, setMode] = useState<ChatMode>('chat')
   const waitingForLlmCapabilities =
     selectedProvider?.kind === 'llm' && llmRoutingMode === 'wait'
 
@@ -81,8 +90,23 @@ export const AgentCommandHome: FC = () => {
       )
     if (stillValid) return
     const fallback = resolveSidepanelChatTarget({ targets, defaultProviderId })
-    setSelectedProvider(fallback ? toProviderOption(fallback) : null)
-  }, [targets, providerOptions, selectedProvider, defaultProviderId])
+    const nextProvider = fallback ? toProviderOption(fallback) : null
+    setSelectedProvider(nextProvider)
+    setMode(defaultModeFor(nextProvider))
+  }, [
+    targets,
+    providerOptions,
+    selectedProvider,
+    defaultProviderId,
+    defaultModeFor,
+  ])
+
+  // When the user manually picks a provider, reset mode to that provider's
+  // default (agent for Ollama, chat for everyone else).
+  const handleSelectProvider = (provider: Provider) => {
+    setSelectedProvider(provider)
+    setMode(defaultModeFor(provider))
+  }
 
   const handleSend = async (input: ConversationInputSendInput) => {
     if (!selectedProvider) return
@@ -92,6 +116,7 @@ export const AgentCommandHome: FC = () => {
     const route = routeHomeSend(selectedProvider, input.text, {
       agentSessionId,
       selectedTabs: input.selectedTabs,
+      mode,
     })
     if (!route) return
     if (route.kind === 'acp') {
@@ -117,13 +142,13 @@ export const AgentCommandHome: FC = () => {
     await setDefaultProvider(route.providerId)
     if (llmRoutingMode === 'sidepanel') {
       const action = createBrowserOSAction({
-        mode: 'chat',
+        mode,
         message: input.text,
         tabs: input.selectedTabs,
       })
       await openSidePanelWithSearch('open', {
         query: input.text,
-        mode: 'chat',
+        mode,
         action,
       })
       return
@@ -154,7 +179,9 @@ export const AgentCommandHome: FC = () => {
               variant="home"
               providers={providerOptions}
               selectedProvider={selectedProvider}
-              onSelectProvider={setSelectedProvider}
+              onSelectProvider={handleSelectProvider}
+              mode={mode}
+              onModeChange={setMode}
               onSend={handleSend}
               streaming={false}
               disabled={!selectedProvider || waitingForLlmCapabilities}
